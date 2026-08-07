@@ -1,0 +1,836 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>어디까지 뛰지? - 추천 v11</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <style>
+    :root{--bg:#f5f7fb;--card:#fff;--text:#162033;--muted:#6b7280;--line:#d9dfeb;
+      --primary:#2563eb;--primary-soft:#e8f0ff;--ok:#0f9f6e;--warn:#d97706;
+      --bad:#dc2626;--shadow:0 10px 30px rgba(28,39,64,.10)}
+    *{box-sizing:border-box}
+    body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Pretendard,sans-serif;background:var(--bg);color:var(--text)}
+    .app{max-width:1280px;margin:0 auto;padding:18px}
+    header{margin-bottom:14px} h1{font-size:28px;margin:0}.sub{color:var(--muted);margin-top:4px;font-size:14px}
+    .grid{display:grid;grid-template-columns:390px 1fr;gap:16px}
+    .panel,.map-card{background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow)}
+    .panel{padding:18px;max-height:820px;overflow:auto}.map-card{overflow:hidden;position:relative}
+    #map{height:800px;width:100%}
+    label{display:block;font-size:13px;font-weight:800;margin:15px 0 7px}
+    input,select,button{font:inherit}.row{display:flex;gap:8px}
+    input[type=number],input[type=text],select{width:100%;padding:12px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--text)}
+    button{cursor:pointer}.secondary{padding:11px 12px;border:1px solid var(--line);border-radius:12px;background:#fff;white-space:nowrap}
+    .primary{width:100%;margin-top:16px;padding:13px;border:none;border-radius:12px;background:var(--primary);color:#fff;font-weight:800}
+    button:disabled{opacity:.55;cursor:not-allowed}
+    .seg{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+    .seg button{padding:10px 6px;border:1px solid var(--line);border-radius:11px;background:#fff;color:var(--text)}
+    .seg button.active{background:var(--primary-soft);border-color:var(--primary);color:var(--primary);font-weight:800}
+    .hint{font-size:12px;color:var(--muted);line-height:1.5;margin-top:7px}
+    .searchBox{position:relative}.suggestions{position:absolute;z-index:1000;left:0;right:0;top:48px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);overflow:hidden;display:none}
+    .suggestion{padding:10px 12px;font-size:13px;border-bottom:1px solid #eef1f6;cursor:pointer}.suggestion:hover{background:#f2f6ff}
+    .status{margin-top:14px;padding:11px 12px;border-radius:12px;background:#f8fafc;border:1px solid var(--line);font-size:13px;line-height:1.55}
+    .results{margin-top:14px;display:flex;flex-direction:column;gap:9px}
+    .result{border:1px solid var(--line);border-radius:13px;padding:12px;cursor:pointer;background:#fff}
+    .result:hover,.result.active{border-color:var(--primary);background:var(--primary-soft)}
+    .title{font-weight:800;margin-bottom:6px}.meta{font-size:12px;color:var(--muted);line-height:1.55}
+    .badge{display:inline-block;font-size:11px;font-weight:800;padding:3px 7px;border-radius:999px;background:#eef2f7;color:#475569;margin:0 4px 4px 0}
+    .ok{background:#e8fff6;color:var(--ok)}.warn{background:#fff5e6;color:var(--warn)}.bad{background:#feecec;color:var(--bad)}
+    .empty{font-size:13px;color:var(--muted);padding:12px;border:1px dashed var(--line);border-radius:12px;text-align:center}
+    .floating{position:absolute;z-index:500;right:12px;top:12px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:9px 11px;font-size:12px;box-shadow:var(--shadow);max-width:300px}
+    .legend{position:absolute;z-index:500;left:12px;bottom:12px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:9px 11px;font-size:12px;box-shadow:var(--shadow)}
+    .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}.start{background:#111827}.dest{background:#2563eb}.route{background:#16a34a}
+    @media(max-width:900px){.grid{grid-template-columns:1fr}.panel{max-height:none}#map{height:560px}}
+  
+.check-option{display:flex;align-items:flex-start;gap:10px;margin-top:10px;padding:11px 12px;border:1px solid var(--line);border-radius:12px;background:#fff;cursor:pointer}
+.check-option input{width:18px;height:18px;margin-top:2px;accent-color:var(--primary)}
+.check-option span{display:flex;flex-direction:column;gap:2px}
+.check-option small{color:var(--muted);font-size:11px;line-height:1.4}
+.check-option.is-disabled{opacity:.5;cursor:not-allowed}
+
+</style>
+</head>
+<body>
+<div class="app">
+<header><h1>어디까지 뛰지?</h1><div class="sub">후보 4개만 계산하며, 야간에는 산길·임도·어두운 길을 최대한 피할 수 있습니다.</div></header>
+<div class="grid">
+<section class="panel">
+  <label>출발지</label>
+  <div class="row">
+    <input id="startText" type="text" placeholder="지도에서 출발지를 찍으세요" readonly>
+    <button id="locateBtn" class="secondary">현재 위치를 출발지로</button>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <button id="followBtn" class="secondary" style="width:100%">내 현재 위치 따라가기</button>
+  </div>
+  <div class="hint">휴대폰에서는 파란 점으로 현재 위치가 계속 표시됩니다. 지도 클릭으로 출발지를 따로 지정할 수도 있습니다.</div>
+
+  <label>목표 거리</label>
+  <div class="row"><input id="distance" type="number" min="1" max="50" step="0.5" value="5"><select style="max-width:82px"><option>km</option></select></div>
+
+  <label>코스 방식</label>
+  <div id="modeSeg" class="seg">
+    <button data-mode="roundtrip" class="active">같은 길 왕복</button>
+    <button data-mode="oneway">편도</button>
+    <button data-mode="loop">한 바퀴</button>
+  </div>
+
+  <label>오르막 선호</label>
+  <select id="hillPref">
+    <option value="flat" selected>최대한 평탄하게</option>
+    <option value="normal">경사 상관없음</option>
+    <option value="hill">오르막도 괜찮음</option>
+  </select>
+  <div class="hint">현재 버전은 여러 코스를 만든 뒤 고도 상승량이 적은 순서로 걸러냅니다. 도로 자체를 강제로 평지로 바꾸는 기능은 아닙니다.</div>
+
+  <label>도로 환경</label>
+  <select id="roadPref">
+    <option value="normal" selected>일반 추천</option>
+    <option value="night">야간·큰길 우선</option>
+  </select>
+  <div class="hint">야간·큰길 우선은 임도, 등산로, 서비스도로와 조명 정보가 없는 길을 강하게 회피합니다. 지도 등록 상태에 따라 완벽하지 않을 수 있습니다.</div>
+
+  <label>선호 방향</label>
+  <select id="direction">
+    <option value="any">상관없음</option><option value="north">북쪽</option><option value="east">동쪽</option><option value="south">남쪽</option><option value="west">서쪽</option>
+  </select>
+
+  <label>거리 여유</label>
+  <select id="buffer">
+    <option value="0.02">조금 길게 (+2%)</option><option value="0.05" selected>안전하게 길게 (+5%)</option><option value="0.08">넉넉하게 (+8%)</option>
+  </select>
+
+  <button id="generateBtn" class="primary">코스 만들기</button>
+  <label class="check-option" for="smallLoopCheck">
+    <input id="smallLoopCheck" type="checkbox">
+    <span>
+      <b>작은 코스 반복</b>
+      <small>짧은 코스를 찾아 목표 거리까지 반복합니다.</small>
+    </span>
+  </label>
+  <button id="cancelBtn" class="secondary" disabled>계산 취소</button>
+
+  <div id="status" class="status">출발지를 지정한 뒤 코스를 만들어보세요.</div>
+  <div id="results" class="results"><div class="empty">추천 결과가 여기에 표시됩니다.</div></div>
+</section>
+
+<section class="map-card">
+  <div id="map"></div>
+  <div class="floating" id="mapNote">지도 클릭 → 출발지 지정</div>
+  <div class="legend"><span class="dot start"></span>출발지&nbsp;&nbsp;<span class="dot dest"></span>경유·도착지&nbsp;&nbsp;<span class="dot route"></span>실제 보행 경로</div>
+</section>
+</div></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet-polylinedecorator@1.6.0/dist/leaflet.polylineDecorator.js"></script>
+<script>
+const map=L.map('map').setView([35.1796,129.0756],13);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);
+const $=id=>document.getElementById(id);
+let start=null,startMarker=null,mode='roundtrip',routeLayer=null,arrowLayer=null,pointLayers=[],candidates=[];
+let liveMarker=null,accuracyCircle=null,watchId=null,followLive=false;
+let calculationCancelled=false,isCalculating=false,hasShownClearWarning=false;
+let activeControllers=[];
+const status=$('status'),results=$('results');
+startLiveTracking();
+
+function startLiveTracking(){
+  if(!navigator.geolocation)return;
+  watchId=navigator.geolocation.watchPosition(
+    p=>updateLiveLocation(p.coords.latitude,p.coords.longitude,p.coords.accuracy),
+    ()=>{},
+    {enableHighAccuracy:true,maximumAge:3000,timeout:15000}
+  );
+}
+function updateLiveLocation(lat,lon,accuracy){
+  const ll=[lat,lon];
+  if(!liveMarker){
+    liveMarker=L.marker(ll,{
+      icon:L.divIcon({
+        html:'<div style="width:18px;height:18px;background:#2563eb;border:3px solid white;border-radius:50%;box-shadow:0 0 0 8px rgba(37,99,235,.18),0 1px 7px rgba(0,0,0,.35)"></div>',
+        className:'',iconSize:[18,18],iconAnchor:[9,9]
+      }),
+      zIndexOffset:1000
+    }).addTo(map).bindPopup('현재 위치');
+    accuracyCircle=L.circle(ll,{radius:accuracy||20,weight:1,fillOpacity:.08}).addTo(map);
+  }else{
+    liveMarker.setLatLng(ll);
+    accuracyCircle.setLatLng(ll).setRadius(accuracy||20);
+  }
+  if(followLive)map.panTo(ll);
+}
+
+
+document.querySelectorAll('#modeSeg button').forEach(btn=>btn.onclick=()=>{
+  document.querySelectorAll('#modeSeg button').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');mode=btn.dataset.mode;
+});
+map.on('click',e=>{
+  if(isCalculating)return;
+  if(candidates.length || routeLayer){
+    if(!hasShownClearWarning){
+      const ok=confirm('지도를 클릭하면 현재 추천 루트가 모두 사라지고 출발지가 변경됩니다. 계속할까요?');
+      hasShownClearWarning=true;
+      if(!ok)return;
+    }
+  }
+  setStart(e.latlng.lat,e.latlng.lng,true);
+});
+$('locateBtn').onclick=()=>{
+  if(!navigator.geolocation){
+    status.textContent='이 브라우저에서는 현재 위치를 사용할 수 없습니다.';
+    return;
+  }
+  navigator.geolocation.getCurrentPosition(
+    p=>{
+      updateLiveLocation(p.coords.latitude,p.coords.longitude,p.coords.accuracy);
+      setStart(p.coords.latitude,p.coords.longitude,true);
+    },
+    ()=>status.textContent='현재 위치 권한을 허용하거나 지도에서 출발지를 직접 찍어주세요.',
+    {enableHighAccuracy:true,timeout:12000}
+  );
+};
+$('followBtn').onclick=()=>{
+  followLive=!followLive;
+  $('followBtn').textContent=followLive?'현재 위치 따라가는 중':'내 현재 위치 따라가기';
+  if(followLive&&liveMarker) map.setView(liveMarker.getLatLng(),16);
+};
+$('generateBtn').onclick=()=>generate($('smallLoopCheck').checked);
+$('cancelBtn').onclick=cancelCalculation;
+
+
+async function setStart(lat,lon,move,name=''){
+  start={lat,lon};clearMap();
+  if(startMarker)startMarker.remove();
+  startMarker=L.marker([lat,lon],{icon:L.divIcon({html:'<div style="width:18px;height:18px;background:#111827;border:3px solid white;border-radius:50%;box-shadow:0 1px 7px #555"></div>',className:'',iconSize:[18,18],iconAnchor:[9,9]})}).addTo(map).bindPopup('출발지');
+  if(move)map.setView([lat,lon],15);
+  $('startText').value=name||`${lat.toFixed(5)}, ${lon.toFixed(5)}`;
+  $('mapNote').textContent='출발지 지정 완료';
+  status.textContent='거리·코스 방식·경사 선호를 정하고 코스를 만드세요.';
+  if(!name){try{const n=await reverseGeocode(lat,lon);if(n)$('startText').value=n}catch(e){}}
+}
+function toRad(v){return v*Math.PI/180}function toDeg(v){return v*180/Math.PI}
+function dest(lat,lon,bearing,km){
+  const R=6371,b=toRad(bearing),d=km/R,la=toRad(lat),lo=toRad(lon);
+  const la2=Math.asin(Math.sin(la)*Math.cos(d)+Math.cos(la)*Math.sin(d)*Math.cos(b));
+  const lo2=lo+Math.atan2(Math.sin(b)*Math.sin(d)*Math.cos(la),Math.cos(d)-Math.sin(la)*Math.sin(la2));
+  return{lat:toDeg(la2),lon:toDeg(lo2)};
+}
+function bearings(pref){
+  return {
+    any:[0,90,180,270],
+    north:[315,345,15,45],
+    east:[45,75,105,135],
+    south:[135,165,195,225],
+    west:[225,255,285,315]
+  }[pref];
+}
+
+function lockGenerationControls(){
+  $('cancelBtn').disabled=false;
+  $('generateBtn').disabled=true;
+  $('smallLoopCheck').disabled=true;
+  const wrap=$('smallLoopCheck').closest('.check-option');
+  if(wrap)wrap.classList.add('is-disabled');
+}
+
+function unlockGenerationControls(){
+  $('cancelBtn').disabled=true;
+  $('generateBtn').disabled=false;
+  $('smallLoopCheck').disabled=false;
+  const wrap=$('smallLoopCheck').closest('.check-option');
+  if(wrap)wrap.classList.remove('is-disabled');
+}
+
+async function generate(forceSmallLoop=false){
+  if(!start){status.textContent='먼저 출발지를 지정해주세요.';return}
+  if(isCalculating)return;
+  const target=+$('distance').value;
+  if(!target||target<1){status.textContent='목표 거리는 1km 이상이어야 합니다.';return}
+
+  calculationCancelled=false;
+  isCalculating=true;
+  activeControllers=[];
+  lockGenerationControls();
+
+  clearMap();candidates=[];results.innerHTML='';
+  const bs=bearings($('direction').value),buf=+$('buffer').value;
+  const wanted=target*(1+buf),count=4;
+  const selectedMode=mode;
+
+  try{
+    const routeCount=forceSmallLoop?1:count;
+    for(let i=0;i<routeCount;i++){
+      if(calculationCancelled)break;
+      status.textContent=forceSmallLoop
+        ?'작은 반복 루트 계산중…'
+        :`루트 계산중 ${i+1}/4…`;
+      try{
+        let c;
+        if(forceSmallLoop)c=await makeForcedSmallLoop(bs[0],wanted,0);
+        else if(selectedMode==='loop')c=await makeLoop(bs[i],wanted,i);
+        else c=await makeLinear(bs[i],wanted,i);
+        if(c)candidates.push(c);
+      }catch(e){
+        if(e?.name==='AbortError'||calculationCancelled)break;
+        console.warn(`루트 ${i+1} 실패`,e);
+      }
+    }
+
+    if(calculationCancelled){
+      status.textContent='루트 계산을 취소했습니다.';
+      return;
+    }
+
+    rankCandidates(target);renderResults(target);
+    status.textContent=candidates.length
+      ?`루트 계산을 마쳤습니다. 생성에 성공한 ${candidates.length}개를 모두 표시합니다.`
+      :'계산 가능한 루트를 만들지 못했습니다. 작은 코스 반복을 시도해보세요.';
+  }catch(e){
+    console.error('코스 생성 오류',e);
+    if(!calculationCancelled){
+      status.textContent=`코스 생성 중 오류가 발생했습니다: ${e?.message||'알 수 없는 오류'}`;
+    }
+  }finally{
+    isCalculating=false;
+    activeControllers=[];
+    unlockGenerationControls();
+  }
+}
+
+function cancelCalculation(){
+  if(!isCalculating)return;
+  calculationCancelled=true;
+  status.textContent='루트 계산을 취소했습니다.';
+  activeControllers.forEach(c=>{
+    try{c.abort()}catch(e){}
+  });
+  activeControllers=[];
+  isCalculating=false;
+  unlockGenerationControls();
+}
+
+async function makeLinear(bearing,wanted,id){
+  const leg=mode==='roundtrip'?wanted/2:wanted;
+  let p=dest(start.lat,start.lon,bearing,leg*.82);
+  let coords=await route([start,p]);
+  let d=polyDist(coords);
+  if(d>0){
+    p=dest(start.lat,start.lon,bearing,leg*.82*(leg/d));
+    coords=await route([start,p]);d=polyDist(coords);
+  }
+  let full=coords;
+  if(mode==='roundtrip')full=coords.concat([...coords].reverse().slice(1));
+  const elev=await elevationStats(full);
+  const name=await reverseGeocode(p.lat,p.lon).catch(()=>`추천 지점 ${id+1}`);
+  return{id,kind:mode,name,points:[p],coords:full,distance:polyDist(full),...elev,bearing};
+}
+
+
+async function makeLoop(bearing,wanted,id){
+  // 1. 원 위의 가상 경유점을 먼저 찍지 않고,
+  //    출발지에서 실제로 갈 수 있는 보행 경로의 가지를 탐색한다.
+  const branches=await discoverWalkableBranches(bearing,wanted);
+
+  // 2. 실제 가지 끝점끼리 연결 가능한 조합만 시험한다.
+  let best=null;
+  for(let i=0;i<branches.length;i++){
+    if(calculationCancelled)throw new DOMException('Cancelled','AbortError');
+    for(let j=i+1;j<branches.length;j++){
+      if(calculationCancelled)throw new DOMException('Cancelled','AbortError');
+      const a=branches[i],b=branches[j];
+      const angular=angleDiff(a.bearing,b.bearing);
+      if(angular<35 || angular>175)continue;
+
+      try{
+        const connector=await route([a.end,b.end]);
+        const joined=joinRouteParts(a.outbound,connector,b.inbound);
+        const validation=validateNetworkCandidate(joined,wanted);
+        if(!validation.ok)continue;
+
+        const d=polyDist(joined);
+        const metrics=routeQualityMetrics(joined);
+        const cost=
+          Math.abs(d-Math.min(wanted,d))*8 +
+          Math.abs(d-wanted)*16 +
+          metrics.overlap*22 +
+          metrics.spurKm*10 +
+          metrics.microLoopCount*3;
+
+        if(!best || cost<best.cost){
+          best={
+            coords:joined,
+            points:[pointOnRoute(a.outbound,a.outbound.length-1),pointOnRoute(b.outbound,b.outbound.length-1)],
+            d,cost,...metrics,
+            source:'network-loop'
+          };
+        }
+      }catch(e){}
+    }
+  }
+
+  // 3. 연결 가능한 순환 경로가 없으면 가장 좋은 실제 보행 가지를 왕복한다.
+  if(!best){
+    const branch=branches.sort((a,b)=>b.distance-a.distance)[0];
+    if(!branch)throw new Error('no-walkable-network');
+    const coords=joinRouteParts(branch.outbound,branch.inbound);
+    const metrics=routeQualityMetrics(coords);
+    best={
+      coords,
+      points:[branch.end],
+      d:polyDist(coords),
+      cost:999,
+      ...metrics,
+      source:'safe-out-back'
+    };
+  }
+
+  // 4. 목표 거리보다 짧다면 새로운 미검증 길을 만들지 않고
+  //    이미 성공한 경로를 반복하거나 일부 왕복한다.
+  const expanded=expandSafeRouteToDistance(best.coords,wanted);
+  const finalCoords=expanded.coords;
+  const d=polyDist(finalCoords);
+  const metrics=routeQualityMetrics(finalCoords);
+  const elev=await elevationStats(finalCoords);
+
+  const snappedPoints=best.points.map(p=>({
+    lat:p[0],
+    lon:p[1]
+  }));
+
+  const names=[];
+  for(let i=0;i<snappedPoints.length;i++){
+    names.push(await reverseGeocode(snappedPoints[i].lat,snappedPoints[i].lon).catch(()=>`실제 경유지 ${i+1}`));
+  }
+
+  let suffix='';
+  if(best.source==='safe-out-back')suffix+=' · 검증된 길 왕복';
+  if(expanded.fullRepeats>1)suffix+=` · ${expanded.fullRepeats}회 반복`;
+  if(expanded.extraOutBackKm>.05)suffix+=` · 일부 왕복 ${expanded.extraOutBackKm.toFixed(1)}km`;
+
+  return{
+    id,kind:'loop',
+    name:(names.length?names.map(short).join(' → '):'주변 보행로')+suffix,
+    points:snappedPoints,
+    coords:finalCoords,
+    distance:d,
+    overlap:metrics.overlap,
+    spurKm:metrics.spurKm,
+    microLoopCount:metrics.microLoopCount,
+    turnPenalty:metrics.turnPenalty,
+    repeated:expanded.fullRepeats>1 || expanded.extraOutBackKm>.05 || best.source==='safe-out-back',
+    networkBased:true,
+    ...elev,bearing
+  };
+}
+
+
+async function makeForcedSmallLoop(bearing,wanted,id){
+  const smallTarget=Math.max(.8,Math.min(2.0,wanted*.32));
+  const branches=await discoverWalkableBranches(bearing,smallTarget*2);
+  let best=null;
+
+  for(let i=0;i<branches.length;i++){
+    if(calculationCancelled)throw new DOMException('Cancelled','AbortError');
+    for(let j=i+1;j<branches.length;j++){
+      if(calculationCancelled)throw new DOMException('Cancelled','AbortError');
+      const a=branches[i],b=branches[j];
+      if(angleDiff(a.bearing,b.bearing)<40)continue;
+      try{
+        const connector=await route([a.end,b.end]);
+        const joined=joinRouteParts(a.outbound,connector,b.inbound);
+        if(!validateNetworkCandidate(joined,smallTarget*2).ok)continue;
+        const d=polyDist(joined);
+        if(d<.55 || d>2.6)continue;
+        const m=routeQualityMetrics(joined);
+        const cost=Math.abs(d-smallTarget)*15+m.overlap*10+m.spurKm*5;
+        if(!best || cost<best.cost)best={coords:joined,points:[a.end,b.end],cost};
+      }catch(e){
+        if(e?.name==='AbortError'||calculationCancelled)throw e;
+      }
+    }
+  }
+
+  if(calculationCancelled)throw new DOMException('Cancelled','AbortError');
+  if(!best){
+    const b=branches.sort((a,b)=>a.distance-b.distance).find(x=>x.distance>=.35);
+    if(!b)throw new Error('no-small-loop');
+    best={coords:joinRouteParts(b.outbound,b.inbound),points:[b.end],cost:999};
+  }
+
+  const expanded=expandSafeRouteToDistance(best.coords,wanted);
+  const coords=expanded.coords;
+  const metrics=routeQualityMetrics(coords);
+  const elev=await elevationStats(coords);
+  const points=best.points.map(p=>({lat:p.lat??p[0],lon:p.lon??p[1]}));
+
+  return{
+    id,kind:'loop',
+    name:`작은 코스 반복 · ${expanded.fullRepeats}회${expanded.extraOutBackKm>.05?` + 일부 왕복 ${expanded.extraOutBackKm.toFixed(1)}km`:''}`,
+    points,coords,distance:polyDist(coords),
+    overlap:metrics.overlap,spurKm:metrics.spurKm,
+    microLoopCount:metrics.microLoopCount,turnPenalty:metrics.turnPenalty,
+    repeated:true,networkBased:true,forcedSmallLoop:true,
+    ...elev,bearing
+  };
+}
+
+async function discoverWalkableBranches(preferredBearing,wanted){
+  const result=[];
+  const radius=Math.max(.38,Math.min(1.35,wanted*.24));
+  const offsets=[0,60,-60,120,-120,180];
+
+  for(let oi=0;oi<offsets.length;oi++){
+    if(calculationCancelled)throw new DOMException('Cancelled','AbortError');
+    if(result.length>=4)break;
+
+    const bearing=(preferredBearing+offsets[oi]+360)%360;
+    const probe=dest(start.lat,start.lon,bearing,radius);
+    status.textContent=`주변 보행로 탐색중 ${oi+1}/${offsets.length}…`;
+
+    try{
+      const outbound=await route([start,probe],6500);
+      if(calculationCancelled)throw new DOMException('Cancelled','AbortError');
+      if(!outbound || outbound.length<2)continue;
+
+      const last=outbound[outbound.length-1];
+      const end={lat:last[0],lon:last[1]};
+      if(haversine([probe.lat,probe.lon],last)>.16)continue;
+
+      const distance=polyDist(outbound);
+      if(distance<.28)continue;
+      if(result.some(x=>haversine([x.end.lat,x.end.lon],last)<.12))continue;
+
+      const inbound=await route([end,start],6500);
+      if(calculationCancelled)throw new DOMException('Cancelled','AbortError');
+      if(!inbound || inbound.length<2)continue;
+
+      const backEnd=inbound[inbound.length-1];
+      if(haversine(backEnd,[start.lat,start.lon])>.12)continue;
+
+      const combined=joinRouteParts(outbound,inbound);
+      if(!validateNetworkCandidate(combined,wanted).ok)continue;
+      result.push({bearing,end,outbound,inbound,distance});
+    }catch(e){
+      if(e?.name==='AbortError'||calculationCancelled)throw e;
+      console.warn('보행로 탐색 실패',e);
+    }
+  }
+  return result;
+}
+
+function validateNetworkCandidate(coords,wanted){
+  if(!coords || coords.length<4)return{ok:false,reason:'empty'};
+
+  // 좌표 사이의 비정상적인 점프 차단
+  for(let i=1;i<coords.length;i++){
+    if(haversine(coords[i-1],coords[i])>.22){
+      return{ok:false,reason:'jump'};
+    }
+  }
+
+  // 출발점에서 지나치게 멀리 벗어난 경로는 목표 거리를 억지로 맞춘 것으로 판단
+  const allowed=Math.max(1.2,wanted*.48);
+  for(const p of coords){
+    if(haversine([start.lat,start.lon],p)>allowed){
+      return{ok:false,reason:'too-far'};
+    }
+  }
+  return{ok:true};
+}
+
+function joinRouteParts(...parts){
+  let all=[];
+  for(const part of parts){
+    if(!part || !part.length)continue;
+    all=all.concat(all.length?part.slice(1):part);
+  }
+  return all;
+}
+
+function pointOnRoute(coords,index){
+  const p=coords[Math.max(0,Math.min(coords.length-1,index))];
+  return[p[0],p[1]];
+}
+
+function angleDiff(a,b){
+  let d=Math.abs(a-b)%360;
+  return d>180?360-d:d;
+}
+
+async function makeSafeOutAndBackBase(bearing,target){
+  const branches=await discoverWalkableBranches(bearing,target*2);
+  if(!branches.length)return null;
+  const b=branches.sort((a,b)=>b.distance-a.distance)[0];
+  const coords=joinRouteParts(b.outbound,b.inbound);
+  const metrics=routeQualityMetrics(coords);
+  return{pts:[b.end],coords,d:polyDist(coords),...metrics,baseCost:999};
+}
+
+function expandSafeRouteToDistance(baseCoords,targetKm){
+  const baseKm=polyDist(baseCoords);
+  if(!baseKm)return{coords:baseCoords,fullRepeats:1,extraOutBackKm:0};
+
+  let fullRepeats=Math.max(1,Math.floor(targetKm/baseKm));
+  fullRepeats=Math.min(fullRepeats,6);
+
+  let coords=[];
+  for(let n=0;n<fullRepeats;n++){
+    coords=coords.concat(n?baseCoords.slice(1):baseCoords);
+  }
+
+  const remaining=targetKm-polyDist(coords);
+  let extraOutBackKm=0;
+
+  if(remaining>.10){
+    const prefix=prefixByDistance(baseCoords,remaining/2);
+    if(prefix.length>1){
+      coords=coords.concat(prefix.slice(1),prefix.slice(0,-1).reverse());
+      extraOutBackKm=polyDist(prefix)*2;
+    }
+  }
+
+  return{coords,fullRepeats,extraOutBackKm};
+}
+
+function prefixByDistance(coords,targetKm){
+  if(!coords.length)return[];
+  const out=[coords[0]];
+  let acc=0;
+
+  for(let i=1;i<coords.length;i++){
+    const seg=haversine(coords[i-1],coords[i]);
+    if(acc+seg>=targetKm){
+      const ratio=Math.max(0,Math.min(1,(targetKm-acc)/seg));
+      out.push([
+        coords[i-1][0]+(coords[i][0]-coords[i-1][0])*ratio,
+        coords[i-1][1]+(coords[i][1]-coords[i-1][1])*ratio
+      ]);
+      break;
+    }
+    out.push(coords[i]);
+    acc+=seg;
+  }
+  return out;
+}
+
+function validateRoutedCandidate(waypoints,coords){
+  if(!coords || coords.length<4)return{ok:false,reason:'empty-route'};
+
+  // 바다나 접근 불가능한 경유점이 먼 육지 도로로 강제 보정되는 현상 방지
+  const stride=Math.max(1,Math.floor(coords.length/300));
+  for(const p of waypoints){
+    let nearest=Infinity;
+    for(let i=0;i<coords.length;i+=stride){
+      nearest=Math.min(nearest,haversine([p.lat,p.lon],coords[i]));
+    }
+    if(nearest>.18)return{ok:false,reason:'waypoint-snap-too-far'};
+  }
+
+  // 페리·수면 횡단처럼 보이는 비정상적인 장거리 직선 점프 차단
+  for(let i=1;i<coords.length;i++){
+    if(haversine(coords[i-1],coords[i])>.35){
+      return{ok:false,reason:'route-long-jump'};
+    }
+  }
+  return{ok:true};
+}
+
+function routeQualityMetrics(coords){
+  const overlap=routeOverlapRatio(coords);
+  let spurKm=0,microLoopCount=0,turnPenalty=0;
+
+  // 짧게 갔다 되돌아오는 구간 추정:
+  // 일정 간격으로 샘플링한 점이 짧은 시간 안에 거의 같은 위치로 돌아오면 감점.
+  const sampled=sampleByDistance(coords,0.035);
+  for(let i=0;i<sampled.length;i++){
+    for(let j=i+3;j<Math.min(sampled.length,i+12);j++){
+      const direct=haversine(sampled[i],sampled[j]);
+      let walked=0;
+      for(let k=i+1;k<=j;k++)walked+=haversine(sampled[k-1],sampled[k]);
+      if(walked>.08 && walked<.42 && direct<.035){
+        spurKm+=walked;
+        microLoopCount++;
+        i=j;
+        break;
+      }
+    }
+  }
+
+  // 과도한 급회전 감점
+  const turns=sampleByDistance(coords,0.06);
+  for(let i=1;i<turns.length-1;i++){
+    const a=bearingBetween(turns[i],turns[i-1]);
+    const b=bearingBetween(turns[i],turns[i+1]);
+    let diff=Math.abs(a-b);if(diff>180)diff=360-diff;
+    if(diff>115)turnPenalty+=(diff-115)/20;
+  }
+  return{overlap,spurKm,microLoopCount,turnPenalty};
+}
+function sampleByDistance(coords,stepKm){
+  if(!coords?.length)return[];
+  const out=[coords[0]];let acc=0;
+  for(let i=1;i<coords.length;i++){
+    acc+=haversine(coords[i-1],coords[i]);
+    if(acc>=stepKm){out.push(coords[i]);acc=0;}
+  }
+  if(out[out.length-1]!==coords[coords.length-1])out.push(coords[coords.length-1]);
+  return out;
+}
+function bearingBetween(a,b){
+  const la1=toRad(a[0]),la2=toRad(b[0]),dl=toRad(b[1]-a[1]);
+  return (toDeg(Math.atan2(Math.sin(dl)*Math.cos(la2),Math.cos(la1)*Math.sin(la2)-Math.sin(la1)*Math.cos(la2)*Math.cos(dl)))+360)%360;
+}
+function routeOverlapRatio(coords){
+  if(!coords||coords.length<8)return 1;
+  const seen=new Set();let repeats=0,total=0;
+  for(let i=1;i<coords.length;i++){
+    const a=coords[i-1],b=coords[i];
+    const k1=`${a[0].toFixed(4)},${a[1].toFixed(4)}>${b[0].toFixed(4)},${b[1].toFixed(4)}`;
+    const k2=`${b[0].toFixed(4)},${b[1].toFixed(4)}>${a[0].toFixed(4)},${a[1].toFixed(4)}`;
+    total++;
+    if(seen.has(k1)||seen.has(k2))repeats++;
+    seen.add(k1);
+  }
+  return repeats/Math.max(total,1);
+}
+async function route(points,timeoutMs=8000){
+  if(calculationCancelled)throw new DOMException('Cancelled','AbortError');
+
+  const body={
+    locations:points.map(p=>({
+      lat:p.lat,
+      lon:p.lon,
+      radius:120,
+      minimum_reachability:20
+    })),
+    costing:'pedestrian',
+    costing_options:{
+      pedestrian:{
+        use_ferry:0,
+        use_highways:0,
+        use_tolls:0,
+        shortest:false,
+        walking_speed:5.1,
+        use_hills:$('hillPref').value==='flat'?0.05:$('hillPref').value==='hill'?0.85:0.5,
+        use_lit:$('roadPref')?.value==='night'?1:0,
+        use_tracks:$('roadPref')?.value==='night'?0:0.35,
+        use_living_streets:$('roadPref')?.value==='night'?0.25:0.6,
+        service_factor:$('roadPref')?.value==='night'?5:1,
+        service_penalty:$('roadPref')?.value==='night'?120:0,
+        max_hiking_difficulty:$('roadPref')?.value==='night'?0:1
+      }
+    },
+    units:'kilometers',
+    directions_options:{units:'kilometers'}
+  };
+
+  const controller=new AbortController();
+  activeControllers.push(controller);
+  const timer=setTimeout(()=>controller.abort(),timeoutMs);
+
+  try{
+    const r=await fetch('https://valhalla1.openstreetmap.de/route',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(body),
+      signal:controller.signal
+    });
+
+    if(!r.ok)throw new Error(`route-${r.status}`);
+    const d=await r.json();
+    if(!d.trip?.legs?.length)throw new Error('no-route');
+
+    let all=[];
+    d.trip.legs.forEach((leg,i)=>{
+      const a=decode(leg.shape,6);
+      all=all.concat(i?a.slice(1):a);
+    });
+    return all;
+  }catch(e){
+    if(e?.name==='AbortError'){
+      if(calculationCancelled)throw new DOMException('Cancelled','AbortError');
+      throw new Error('route-timeout');
+    }
+    throw e;
+  }finally{
+    clearTimeout(timer);
+    activeControllers=activeControllers.filter(x=>x!==controller);
+  }
+}
+
+async function elevationStats(coords){
+  const sampled=sampleCoords(coords,70);
+  const lats=sampled.map(x=>x[0]).join(','),lons=sampled.map(x=>x[1]).join(',');
+  try{
+    const r=await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${lats}&longitude=${lons}`);
+    if(!r.ok)throw 0;const d=await r.json(),e=d.elevation||[];
+    let gain=0,loss=0,maxGrade=0;
+    for(let i=1;i<e.length;i++){
+      const diff=e[i]-e[i-1],horizontal=haversine(sampled[i-1],sampled[i])*1000;
+      if(diff>0)gain+=diff;else loss+=-diff;
+      if(horizontal>15)maxGrade=Math.max(maxGrade,Math.abs(diff/horizontal*100));
+    }
+    return{gain,loss,minElev:Math.min(...e),maxElev:Math.max(...e),maxGrade};
+  }catch(e){return{gain:null,loss:null,minElev:null,maxElev:null,maxGrade:null}}
+}
+function rankCandidates(target){
+  const pref=$('hillPref').value;
+  candidates.forEach(c=>{
+    const hill=c.gain??999;
+    c.score=Math.abs(c.distance-target)*30+
+      (c.repeated?4:0)+
+      (c.kind==='loop'?(c.overlap||0)*8:0)+
+      (pref==='flat'?hill*1.1:pref==='hill'?-hill*.15:hill*.15);
+  });
+  // 네 방향에서 계산한 결과를 모두 보여주기 위해 정렬·탈락시키지 않는다.
+}
+function renderResults(target){
+  results.innerHTML='';pointLayers.forEach(x=>x.remove());pointLayers=[];
+  candidates.forEach((c,i)=>{
+    const diff=c.distance-target, hill=hillLabel(c.gain,c.distance);
+    const item=document.createElement('div');item.className='result';
+    item.innerHTML=`<div class="title">${i+1}. ${escape(c.name)}</div>
+      <div><span class="badge ${Math.abs(diff)<=.35?'ok':'warn'}">${c.distance.toFixed(2)}km</span>
+      <span class="badge ${hill.cls}">${hill.text}</span>
+      ${c.gain!=null?`<span class="badge">누적 상승 ${Math.round(c.gain)}m</span><span class="badge">하강 ${Math.round(c.loss)}m</span>`:''}${c.kind==='loop'?`<span class="badge ${c.overlap<.12?'ok':c.overlap<.22?'warn':'bad'}">중복 ${Math.round(c.overlap*100)}%</span><span class="badge ${(c.microLoopCount||0)===0?'ok':(c.microLoopCount||0)===1?'warn':'bad'}">짧은 우회 ${c.microLoopCount||0}회</span>`:''}</div>
+      <div class="meta">${c.kind==='loop'?'출발지로 돌아오는 실제 순환 경로입니다.':c.kind==='roundtrip'?`${short(c.name)}까지 갔다가 같은 길로 돌아오세요.`:`${short(c.name)}를 도착지로 잡으세요.`}
+      ${c.maxElev!=null?`<br>최저 ${Math.round(c.minElev)}m · 최고 ${Math.round(c.maxElev)}m · 표본상 최대 경사 약 ${c.maxGrade.toFixed(1)}%`:''}</div>`;
+    item.onclick=()=>selectCandidate(c,item);results.appendChild(item);
+  });
+  if(!candidates.length)results.innerHTML='<div class="empty">만들 수 있는 코스를 찾지 못했습니다.</div>';
+}
+function selectCandidate(c,item){
+  document.querySelectorAll('.result').forEach(x=>x.classList.remove('active'));item.classList.add('active');
+  clearSelected();
+  routeLayer=L.polyline(c.coords,{color:'#16a34a',weight:6,opacity:.88}).addTo(map);
+  if(window.L&&L.polylineDecorator){arrowLayer=L.polylineDecorator(routeLayer,{patterns:[{offset:25,repeat:90,symbol:L.Symbol.arrowHead({pixelSize:11,polygon:false,pathOptions:{stroke:true,weight:3,opacity:.9}})}]}).addTo(map)}
+  c.points.forEach((p,i)=>pointLayers.push(L.marker([p.lat,p.lon]).addTo(map).bindPopup(c.networkBased?`실제 경로 지점 ${i+1}`:`경유지 ${i+1}`)));
+  map.fitBounds(routeLayer.getBounds().pad(.13));
+  const h=hillLabel(c.gain,c.distance);
+  $('mapNote').innerHTML=`<b>${c.distance.toFixed(2)}km</b><br>${h.text}${c.gain!=null?` · 상승 ${Math.round(c.gain)}m / 하강 ${Math.round(c.loss)}m`:''}`;
+  status.innerHTML=`선택 코스: <b>${escape(c.name)}</b><br>거리 ${c.distance.toFixed(2)}km · ${h.text}${c.gain!=null?` · 누적 상승 ${Math.round(c.gain)}m`:''}`;
+}
+function hillLabel(gain,km){
+  if(gain==null)return{text:'고도 정보 없음',cls:'warn'};
+  const per=gain/Math.max(km,0.1);
+  if(per<8)return{text:'매우 평탄',cls:'ok'};
+  if(per<18)return{text:'완만한 경사',cls:'ok'};
+  if(per<32)return{text:'오르막 있음',cls:'warn'};
+  return{text:'산길·급경사 주의',cls:'bad'};
+}
+function clearSelected(){if(routeLayer){routeLayer.remove();routeLayer=null}if(arrowLayer){arrowLayer.remove();arrowLayer=null}pointLayers.forEach(x=>x.remove());pointLayers=[]}
+function clearMap(){clearSelected();candidates=[];results.innerHTML='<div class="empty">추천 결과가 여기에 표시됩니다.</div>'}
+async function reverseGeocode(lat,lon){
+  const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&zoom=18&addressdetails=1&accept-language=ko`,{headers:{'Accept-Language':'ko'}});
+  if(!r.ok)throw 0;const d=await r.json(),a=d.address||{};
+  return a.amenity||a.shop||a.tourism||a.leisure||a.road||a.pedestrian||a.neighbourhood||a.suburb||d.display_name;
+}
+function decode(str,p){let i=0,lat=0,lng=0,out=[],f=10**p;while(i<str.length){let b,s=0,r=0;do{b=str.charCodeAt(i++)-63;r|=(b&31)<<s;s+=5}while(b>=32);lat+=(r&1)?~(r>>1):(r>>1);s=0;r=0;do{b=str.charCodeAt(i++)-63;r|=(b&31)<<s;s+=5}while(b>=32);lng+=(r&1)?~(r>>1):(r>>1);out.push([lat/f,lng/f])}return out}
+function haversine(a,b){const R=6371,dla=toRad(b[0]-a[0]),dlo=toRad(b[1]-a[1]),la1=toRad(a[0]),la2=toRad(b[0]);const h=Math.sin(dla/2)**2+Math.cos(la1)*Math.cos(la2)*Math.sin(dlo/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
+function polyDist(a){let d=0;for(let i=1;i<a.length;i++)d+=haversine(a[i-1],a[i]);return d}
+function sampleCoords(a,max){if(a.length<=max)return a;const out=[];for(let i=0;i<max;i++)out.push(a[Math.round(i*(a.length-1)/(max-1))]);return out}
+function short(s){return String(s||'추천 지점').split(',').slice(0,2).join(',').trim()}
+function escape(s){return String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m]))}
+</script>
+</body></html>
